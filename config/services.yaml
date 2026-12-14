@@ -1,0 +1,128 @@
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: true
+        public: false
+
+    wsc_sylius_sulu_integration.clock:
+        class: Symfony\Component\Clock\NativeClock
+
+    WSC\SyliusSuluIntegrationBundle\Handover\HandoverKeyService:
+        arguments:
+            - '@doctrine.dbal.default_connection'
+            - '@wsc_sylius_sulu_integration.clock'
+            - '@logger'
+            - '%wsc_sylius_sulu_integration.key_lifetime%'
+        tags:
+            - { name: monolog.logger, channel: wsc_sulu_integration }
+
+    WSC\SyliusSuluIntegrationBundle\Security\RequestSigner:
+        arguments:
+            - '%wsc_sylius_sulu_integration.shared_secret%'
+            - '@wsc_sylius_sulu_integration.clock'
+            - '%wsc_sylius_sulu_integration.signature_tolerance%'
+
+    WSC\SyliusSuluIntegrationBundle\Command\PurgeHandoverKeysCommand:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\HandoverKeyService'
+
+    WSC\SyliusSuluIntegrationBundle\Cart\CartTakeover:
+        arguments:
+            - '@sylius.repository.order'
+            - '@Sylius\Component\Core\Storage\CartStorageInterface'
+            - '@sylius.context.channel'
+
+    WSC\SyliusSuluIntegrationBundle\Controller\IssueHandoverController:
+        public: true
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Security\RequestSigner'
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\HandoverKeyService'
+            - '@sylius.repository.order'
+            - '@sylius.repository.channel'
+            - '@router'
+            - '@logger'
+        tags: [controller.service_arguments]
+
+    WSC\SyliusSuluIntegrationBundle\Controller\RedeemHandoverController:
+        public: true
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\HandoverKeyService'
+            - '@WSC\SyliusSuluIntegrationBundle\Cart\CartTakeover'
+            - '@router'
+            - '@logger'
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\ReturnTargets'
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\HandoverMarker'
+        tags: [controller.service_arguments]
+
+    WSC\SyliusSuluIntegrationBundle\Handover\ReturnTargets:
+        arguments:
+            - '%wsc_sylius_sulu_integration.return_url%'
+            - '%wsc_sylius_sulu_integration.thank_you_url%'
+            - '%wsc_sylius_sulu_integration.channels%'
+
+    WSC\SyliusSuluIntegrationBundle\Handover\HandoverMarker:
+        arguments:
+            - '@request_stack'
+
+    WSC\SyliusSuluIntegrationBundle\EventListener\ReturnToSuluListener:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\HandoverMarker'
+            - '@WSC\SyliusSuluIntegrationBundle\Handover\ReturnTargets'
+            - '@sylius.repository.order'
+            - '@logger'
+        tags:
+            - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 16 }
+
+    # Schalter "Variantenlisting" im Taxon-Formular der Administration (#16).
+    WSC\SyliusSuluIntegrationBundle\Form\Extension\TaxonVariantListingExtension:
+        tags:
+            - { name: form.type_extension }
+
+    # Anonymisierte letzte Bestellungen für das Sulu-Widget (#17).
+    WSC\SyliusSuluIntegrationBundle\RecentOrders\DoctrineRecentOrderSource:
+        arguments:
+            - '@doctrine.orm.entity_manager'
+            - '%sylius.model.order.class%'
+
+    WSC\SyliusSuluIntegrationBundle\RecentOrders\ImagineImageUrlResolver:
+        arguments:
+            - '@liip_imagine.cache.manager'
+
+    WSC\SyliusSuluIntegrationBundle\RecentOrders\RecentOrdersProvider:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\RecentOrders\DoctrineRecentOrderSource'
+            - '@WSC\SyliusSuluIntegrationBundle\RecentOrders\ImagineImageUrlResolver'
+            - '@cache.app'
+            - '@wsc_sylius_sulu_integration.clock'
+            - '@logger'
+            - '%wsc_sylius_sulu_integration.recent_orders.mode%'
+            - '%wsc_sylius_sulu_integration.recent_orders.count%'
+            - '%wsc_sylius_sulu_integration.recent_orders.hours%'
+            - '%wsc_sylius_sulu_integration.recent_orders.cache_ttl%'
+
+    WSC\SyliusSuluIntegrationBundle\Controller\RecentOrdersController:
+        public: true
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Security\RequestSigner'
+            - '@WSC\SyliusSuluIntegrationBundle\RecentOrders\RecentOrdersProvider'
+            - '@sylius.repository.channel'
+            - '@logger'
+            - '%wsc_sylius_sulu_integration.recent_orders.enabled%'
+            - '%wsc_sylius_sulu_integration.recent_orders.cache_ttl%'
+        tags: [controller.service_arguments]
+
+    # Steuerbasis der Preise je Variante für die Produktseite der Sulu-Website (#27).
+    WSC\SyliusSuluIntegrationBundle\PriceBasis\PriceBasisProvider:
+        arguments:
+            - '@sylius.resolver.tax_rate'
+
+    WSC\SyliusSuluIntegrationBundle\Controller\PriceBasisController:
+        public: true
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Security\RequestSigner'
+            - '@WSC\SyliusSuluIntegrationBundle\PriceBasis\PriceBasisProvider'
+            - '@sylius.repository.channel'
+            - '@sylius.repository.product'
+            - '@logger'
+            - 300
+        tags: [controller.service_arguments]

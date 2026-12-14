@@ -1,0 +1,5 @@
+wsc_sylius_sulu_integration:
+    form:
+        taxon:
+            variant_listing: 'Im Sulu-Frontend Varianten statt Hauptartikel zeigen'
+            variant_listing_help: 'Die Kategorieseite zeigt jede Variante als eigene Kachel. Kaufen und die Sichtbarkeit für Suchmaschinen bleiben unverändert.'

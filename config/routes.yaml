@@ -1,0 +1,26 @@
+wsc_sylius_sulu_handover_issue:
+    path: /wsc/sulu/handover
+    methods: [POST]
+    controller: WSC\SyliusSuluIntegrationBundle\Controller\IssueHandoverController
+
+wsc_sylius_sulu_handover_redeem:
+    path: /wsc/sulu/handover/{key}
+    methods: [GET]
+    controller: WSC\SyliusSuluIntegrationBundle\Controller\RedeemHandoverController
+    requirements:
+        key: '[A-Za-z0-9_-]{1,128}'
+
+wsc_sylius_sulu_recent_orders:
+    path: /wsc/sulu/recent-orders/{channel}
+    methods: [GET]
+    controller: WSC\SyliusSuluIntegrationBundle\Controller\RecentOrdersController
+    requirements:
+        channel: '[A-Za-z0-9_.-]{1,64}'
+
+wsc_sylius_sulu_price_basis:
+    path: /wsc/sulu/price-basis/{channel}/{productCode}
+    methods: [GET]
+    controller: WSC\SyliusSuluIntegrationBundle\Controller\PriceBasisController
+    requirements:
+        channel: '[A-Za-z0-9_.-]{1,64}'
+        productCode: '[A-Za-z0-9_.-]{1,255}'

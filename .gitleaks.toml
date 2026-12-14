@@ -1,0 +1,21 @@
+# This file is part of wsc_syliusbundle_suluintegration.
+#
+# (c) Christian Säum <Christian.Saeum@Web-SEO-Consulting.eu> - Web-SEO-Consulting.eu
+#
+# This source file is subject to the GNU Affero General Public License v3
+# that is bundled with this source code in the file LICENSE.
+
+[extend]
+useDefault = true
+
+# Only the HMAC test fixtures: the three unit tests define a readable dummy value as
+# "private const SECRET" to sign requests in the test. It is no real secret and is not used anywhere else.
+# Narrow on purpose: one rule, only these three files, nothing else is excluded.
+[[allowlists]]
+description = "Dummy HMAC secrets of the unit tests"
+targetRules = ["generic-api-key"]
+paths = [
+    '''^tests/Security/RequestSignerTest\.php$''',
+    '''^tests/RecentOrders/RecentOrdersTest\.php$''',
+    '''^tests/Controller/HandoverControllersTest\.php$''',
+]

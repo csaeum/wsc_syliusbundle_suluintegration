@@ -1,0 +1,5 @@
+wsc_sylius_sulu_integration:
+    form:
+        taxon:
+            variant_listing: 'Show variants instead of main products in the Sulu frontend'
+            variant_listing_help: 'The category page shows every variant as its own tile. Buying and search engine visibility stay unchanged.'
