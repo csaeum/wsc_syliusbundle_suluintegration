@@ -6,6 +6,10 @@
 /tests                  export-ignore
 /docs                   export-ignore
 /.forgejo               export-ignore
+/.github                export-ignore
+/.gitleaks.toml         export-ignore
+/.trivyignore           export-ignore
+/composer.lock          export-ignore
 /.idea                  export-ignore
 /.gitignore             export-ignore
 /.gitattributes         export-ignore
