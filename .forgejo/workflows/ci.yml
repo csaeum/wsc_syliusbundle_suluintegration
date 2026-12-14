@@ -1,139 +1,249 @@
+# ci.yml - WSC Sylius Sulu Integration Bundle - START
+# Stufe 1 (Forgejo-Runner): läuft bei jedem Push und bei Versions-Tags v*.
+# Ohne externe Actions: Checkout per git, Werkzeuge mit festen Versionen und
+# fest eingetragener SHA256-Prüfsumme. Hintergründe: CICD-Actions.md.
 name: CI
 
-# Läuft bei jedem Push (alle Branches) und bei Versions-Tags (v*).
-# Bewusst OHNE externe Actions (kein actions/checkout, kein upload-artifact),
-# damit die Pipeline nicht vom Action-Cache / Artefakt-Storage der selbstgehosteten
-# Forgejo-Instanz abhängt. Checkout per git, Auslieferung per Release-API.
 on:
   push:
-    branches:
-      - '**'
-    tags:
-      - 'v*'
-
-env:
-  COMPOSER_ALLOW_SUPERUSER: "1"
-  COMPOSER_NO_INTERACTION: "1"
+    branches: ['**']
+    tags: ['v*']
 
 jobs:
-  # Code-Style und Lizenz-Header. Braucht kein Sylius, deshalb wird php-cs-fixer
-  # isoliert installiert statt das komplette vendor/ aufzulösen.
-  cs-check:
+  # ----------------------------------------------------------------------------
+  # Gate: PHP – Abhängigkeiten (composer audit), Code-Stil mit AGPL-Header
+  # (PHP-CS-Fixer), Analyse (PHPStan Level 8), Tests (PHPUnit).
+  # Das Bundle ist eine Bibliothek ohne composer.lock: composer update prüft
+  # laufend gegen aktuelle Fassungen von Sylius ^2.2 und Symfony ^7.0.
+  # ----------------------------------------------------------------------------
+  php:
     runs-on: ubuntu-latest
     container:
       image: php:8.4-cli
-    steps:
-      - name: Systempakete installieren
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates unzip libzip-dev
-      - name: Quellcode auschecken (ohne externe Action)
-        run: |
-          git config --global --add safe.directory "$(pwd)"
-          git init -q .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          AUTH=$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')
-          git -c http.sslVerify=false -c http.extraheader="Authorization: Basic ${AUTH}" \
-            fetch --depth 1 origin "${GITHUB_SHA}"
-          git checkout -q FETCH_HEAD
-      - name: php-cs-fixer installieren
-        run: |
-          docker-php-ext-install zip
-          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
-          mkdir -p /tmp/cs-tools
-          composer require --working-dir=/tmp/cs-tools friendsofphp/php-cs-fixer --no-interaction --no-progress
-      - name: Code-Style und Lizenz-Header prüfen (dry-run)
-        # Die Regel header_comment prüft hier zugleich den AGPL-Header jeder PHP-Datei.
-        run: /tmp/cs-tools/vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php
-
-  phpstan:
-    runs-on: ubuntu-latest
-    container:
-      image: php:8.4-cli
+    defaults:
+      run:
+        shell: bash
     env:
-      COMPOSER_MEMORY_LIMIT: "-1"
+      COMPOSER_VERSION: 2.10.3
+      COMPOSER_SHA256: 7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6
+      COMPOSER_ALLOW_SUPERUSER: '1'
+      COMPOSER_MEMORY_LIMIT: '-1'
     steps:
-      - name: Systempakete installieren
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates unzip libzip-dev
-      - name: Quellcode auschecken (ohne externe Action)
+      - name: Werkzeuge (git, unzip, PHP-Erweiterungen für Sylius, Composer)
         run: |
-          git config --global --add safe.directory "$(pwd)"
+          # deb.debian.org (Fastly) ist vom Runner aus kaum erreichbar, der deutsche Spiegel schon.
+          sed -i -e "s|http://deb.debian.org/debian-security|http://security.debian.org/debian-security|" \
+              -e "s|http://deb.debian.org/debian|http://ftp.de.debian.org/debian|" /etc/apt/sources.list.d/debian.sources
+          timeout 300 apt-get -o Acquire::Retries=3 update -qq
+          timeout 300 apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends git unzip libzip-dev libicu-dev libpng-dev libjpeg-dev libfreetype6-dev ca-certificates >/dev/null
+          # Sylius verlangt zusätzlich exif, gd und intl; php:8.4-cli bringt sie nicht mit.
+          docker-php-ext-configure gd --with-freetype --with-jpeg >/dev/null
+          docker-php-ext-install -j"$(nproc)" zip exif gd intl >/dev/null
+          curl -fsSL -o /usr/local/bin/composer "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar"
+          echo "${COMPOSER_SHA256}  /usr/local/bin/composer" | sha256sum -c --quiet
+          chmod +x /usr/local/bin/composer
+          php --version | head -1
+          composer --version
+
+      - name: Checkout (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
           git init -q .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          AUTH=$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')
-          git -c http.sslVerify=false -c http.extraheader="Authorization: Basic ${AUTH}" \
-            fetch --depth 1 origin "${GITHUB_SHA}"
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
           git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
       - name: Abhängigkeiten auflösen
-        # composer update statt install: Das Bundle ist eine Bibliothek und committet
-        # keine composer.lock. Damit prüft die CI laufend gegen aktuelle Fassungen
-        # von sylius/sylius ^2.2 und Symfony ^7.0. `--ignore-platform-reqs`: Sylius fordert intl, gd und exif;
-        # die Analyse und die Tests brauchen nur den Autoloader, nicht die Erweiterungen.
-        run: |
-          docker-php-ext-install zip
-          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
-          composer update --no-interaction --no-progress --prefer-dist --ignore-platform-reqs
-      - name: Statische Analyse (Level 8)
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Abhängigkeiten prüfen (composer audit)
+        if: ${{ !cancelled() }}
+        run: composer audit
+
+      - name: Code-Stil und AGPL-Header (PHP-CS-Fixer)
+        if: ${{ !cancelled() }}
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php
+
+      - name: Analyse (PHPStan Level 8)
+        if: ${{ !cancelled() }}
         run: vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress --memory-limit=1G
 
-  phpunit:
-    runs-on: ubuntu-latest
-    container:
-      image: php:8.4-cli
-    env:
-      COMPOSER_MEMORY_LIMIT: "-1"
-    steps:
-      - name: Systempakete installieren
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates unzip libzip-dev
-      - name: Quellcode auschecken (ohne externe Action)
-        run: |
-          git config --global --add safe.directory "$(pwd)"
-          git init -q .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          AUTH=$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')
-          git -c http.sslVerify=false -c http.extraheader="Authorization: Basic ${AUTH}" \
-            fetch --depth 1 origin "${GITHUB_SHA}"
-          git checkout -q FETCH_HEAD
-      - name: Abhängigkeiten auflösen
-        run: |
-          docker-php-ext-install zip
-          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
-          composer update --no-interaction --no-progress --prefer-dist --ignore-platform-reqs
-      - name: Tests
-        # Laufen ohne Sylius-Shop; Datenbankzugriffe gegen SQLite im Speicher.
+      - name: Tests (PHPUnit)
+        if: ${{ !cancelled() }}
         run: vendor/bin/phpunit
 
-  # STUB: baut das Paket und zeigt den Inhalt, hängt es aber noch nicht an ein Release.
-  # Das Anlegen des Releases kommt mit Issue #14.
-  build-release:
+  # ----------------------------------------------------------------------------
+  # Gate: Sicherheit – Secrets (Gitleaks, komplette Historie),
+  # Schwachstellen/Fehlkonfiguration (Trivy) und Code-Muster (Semgrep).
+  # Jeder Scan läuft, auch wenn ein vorheriger rot war.
+  # ----------------------------------------------------------------------------
+  sicherheit:
     runs-on: ubuntu-latest
     container:
-      image: php:8.4-cli
-    needs:
-      - cs-check
-      - phpstan
-      - phpunit
-    if: startsWith(github.ref, 'refs/tags/v')
+      image: python:3.13
+    defaults:
+      run:
+        shell: bash
+    env:
+      SEMGREP_VERSION: 1.178.0
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRIVY_VERSION: 0.74.0
+      TRIVY_SHA256: 2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a
+      # Cache-Volume des Runners für Downloads (siehe CICD-Actions.md, #69)
+      WERKZEUG_CACHE: /root/.cache/werkzeuge
     steps:
-      - name: Systempakete installieren
-        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zip unzip
-      - name: Quellcode auschecken (ohne externe Action)
+      - name: Checkout mit voller Historie (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config --global --add safe.directory "$(pwd)"
+          # Ohne --depth: Gitleaks soll die komplette Historie prüfen
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
           git init -q .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          AUTH=$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')
-          git -c http.sslVerify=false -c http.extraheader="Authorization: Basic ${AUTH}" \
-            fetch --depth 1 origin "${GITHUB_SHA}"
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q origin "${GITHUB_REF}"
           git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
+      - name: Werkzeuge installieren
+        run: |
+          BIN="${RUNNER_TEMP:-/tmp}/bin"
+          mkdir -p "${BIN}"
+          cd "${BIN}"
+          # Ohne beschreibbares Cache-Volume (anderer Runner): temporäres Verzeichnis, alles wird geladen.
+          CACHE="${WERKZEUG_CACHE}"
+          if [ ! -d "${CACHE}" ] || [ ! -w "${CACHE}" ]; then
+            CACHE="$(mktemp -d)"
+            echo "Kein Cache-Volume unter ${WERKZEUG_CACHE}, lade ohne Cache."
+          fi
+          echo "WERKZEUG_CACHE=${CACHE}" >> "${GITHUB_ENV}"
+          # holen <datei> <url> <sha256>: Treffer im Cache nur nach bestandener Prüfsumme,
+          # sonst (fehlt oder weicht ab) neu laden und erneut prüfen.
+          holen() {
+            if [ -f "${CACHE}/$1" ] && echo "$3  ${CACHE}/$1" | sha256sum -c --status -; then
+              echo "$1: aus dem Cache, Prüfsumme OK"
+              return 0
+            fi
+            [ -f "${CACHE}/$1" ] && echo "$1: Prüfsumme im Cache weicht ab, lade neu"
+            curl -fsSL -o "${CACHE}/$1.part" "$2"
+            mv -f "${CACHE}/$1.part" "${CACHE}/$1"
+            echo "$3  ${CACHE}/$1" | sha256sum -c -
+          }
+          holen "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            "${GITLEAKS_SHA256}"
+          tar -xzf "${CACHE}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          holen "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            "${TRIVY_SHA256}"
+          tar -xzf "${CACHE}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy
+          echo "${BIN}" >> "${GITHUB_PATH}"
+          PIP_CACHE_DIR="${CACHE}/pip" pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+            "semgrep==${SEMGREP_VERSION}"
+
+      - name: Secrets in der Git-Historie (Gitleaks)
+        if: ${{ !cancelled() }}
+        run: gitleaks git --redact --no-banner --verbose .
+
+      - name: Schwachstellen und Fehlkonfiguration (Trivy)
+        if: ${{ !cancelled() }}
+        run: |
+          # Secrets prüft Gitleaks – hier nur Pakete und Konfiguration.
+          # Schwachstellen-DB und Prüfregeln im Cache-Volume, Trivy aktualisiert sie bei Bedarf selbst.
+          trivy fs --quiet --cache-dir "${WERKZEUG_CACHE}/trivy" --scanners vuln,misconfig --severity HIGH,CRITICAL \
+            --exit-code 1 --skip-dirs .git .
+
+      - name: Code-Muster (Semgrep)
+        if: ${{ !cancelled() }}
+        run: |
+          semgrep scan --metrics off --error \
+            --config p/php --config p/javascript --config p/security-audit .
+
+  # ----------------------------------------------------------------------------
+  # Release-Paket: nur bei Tags v* (Format vYYYY-MM-X) und nur, wenn alle Gates
+  # grün sind. Inhalt steuert .gitattributes (export-ignore).
+  # Baut das Paket, legt das Forgejo-Release an und hängt das ZIP als Asset an.
+  # ----------------------------------------------------------------------------
+  build-release:
+    runs-on: ubuntu-latest
+    needs: [php, sicherheit]
+    if: startsWith(github.ref, 'refs/tags/v')
+    container:
+      image: php:8.4-cli
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Werkzeuge (git, unzip, curl)
+        run: |
+          # deb.debian.org (Fastly) ist vom Runner aus kaum erreichbar, der deutsche Spiegel schon.
+          sed -i -e "s|http://deb.debian.org/debian-security|http://security.debian.org/debian-security|" \
+              -e "s|http://deb.debian.org/debian|http://ftp.de.debian.org/debian|" /etc/apt/sources.list.d/debian.sources
+          timeout 300 apt-get -o Acquire::Retries=3 update -qq
+          timeout 300 apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends git unzip curl ca-certificates >/dev/null
+
+      - name: Checkout (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
+          git init -q .
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
       - name: Paket bauen und Inhalt prüfen
         run: |
-          # Was ins Paket gehört, steuert .gitattributes (export-ignore) —
-          # keine Kopierliste im Workflow.
           BUNDLE_DIR="${GITHUB_REPOSITORY##*/}"
           ZIP_NAME="${BUNDLE_DIR}-${GITHUB_REF_NAME}.zip"
-          git archive --format=zip --prefix="${BUNDLE_DIR}/" -o "${ZIP_NAME}" "${GITHUB_SHA}"
-          echo "Inhalt des Pakets:"
+          git archive --format=zip --prefix="${BUNDLE_DIR}/" -o "${ZIP_NAME}" HEAD
+          echo "Inhalt von ${ZIP_NAME}:"
           unzip -l "${ZIP_NAME}"
-      - name: Hinweis zum offenen Release-Schritt
+
+          # Das Paket darf nur Laufzeit-Dateien enthalten (Steuerung: .gitattributes).
+          ENTRIES="$(unzip -Z1 "${ZIP_NAME}" | sed "s#^${BUNDLE_DIR}/##" | grep -v '^$')"
+          UNEXPECTED="$(printf '%s\n' "${ENTRIES}" | grep -vE '^(composer\.json|LICENSE|README\.md|(src|config|migrations|templates|translations)/.*)$' || true)"
+          if [ -n "${UNEXPECTED}" ]; then
+            echo "Unerwartete Dateien im Paket:"
+            printf '%s\n' "${UNEXPECTED}"
+            exit 1
+          fi
+          for REQUIRED in composer.json LICENSE README.md src/ config/; do
+            printf '%s\n' "${ENTRIES}" | grep -qx "${REQUIRED}" || { echo "Fehlt im Paket: ${REQUIRED}"; exit 1; }
+          done
+
+          echo "ZIP_NAME=${ZIP_NAME}" >> "${GITHUB_ENV}"
+
+      - name: Forgejo-Release anlegen und Paket anhängen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "Paket gebaut, aber noch nicht veröffentlicht."
-          echo "Das Anhängen an das Forgejo-Release wird mit Issue #14 scharf geschaltet."
+          API="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          AUTH="Authorization: token ${GITHUB_TOKEN}"
+
+          # Neues Release anlegen; existiert es schon (erneuter Lauf), das vorhandene verwenden.
+          BODY="$(printf '{"tag_name":"%s","name":"%s","body":"Composer-Paket (git archive des Tags). Installation und Versions-Constraints: siehe README.md."}' "${GITHUB_REF_NAME}" "${GITHUB_REF_NAME}")"
+          CODE="$(curl -sS -o release.json -w '%{http_code}' -X POST "${API}/releases" -H "${AUTH}" -H 'Content-Type: application/json' -d "${BODY}")"
+          if [ "${CODE}" = "409" ] || [ "${CODE}" = "422" ]; then
+            curl -sS -f -o release.json "${API}/releases/tags/${GITHUB_REF_NAME}" -H "${AUTH}"
+          elif [ "${CODE}" != "201" ]; then
+            echo "Release konnte nicht angelegt werden (HTTP ${CODE}):"
+            cat release.json
+            exit 1
+          fi
+          RELEASE_ID="$(php -r 'echo json_decode(file_get_contents("release.json"), true)["id"];')"
+          test -n "${RELEASE_ID}"
+
+          # Gleichnamiges Asset eines früheren Laufs entfernen, dann das Paket hochladen.
+          curl -sS -f "${API}/releases/${RELEASE_ID}/assets" -H "${AUTH}" -o assets.json
+          OLD_ID="$(php -r '$n = getenv("ZIP_NAME"); foreach (json_decode(file_get_contents("assets.json"), true) as $a) { if ($a["name"] === $n) { echo $a["id"]; } }')"
+          if [ -n "${OLD_ID}" ]; then
+            curl -sS -f -X DELETE "${API}/releases/${RELEASE_ID}/assets/${OLD_ID}" -H "${AUTH}"
+          fi
+          curl -sS -f -X POST "${API}/releases/${RELEASE_ID}/assets?name=${ZIP_NAME}" -H "${AUTH}" -F "attachment=@${ZIP_NAME}" -o /dev/null
+          echo "Release ${GITHUB_REF_NAME} mit Asset ${ZIP_NAME} angelegt."
+# ci.yml - WSC Sylius Sulu Integration Bundle - END

@@ -57,6 +57,13 @@
         "sort-packages": true,
         "allow-plugins": {
             "phpstan/extension-installer": true
+        },
+        "audit": {
+            "ignore-abandoned": {
+                "behat/transliterator": "Transitive dependency of sylius/sylius, no replacement suggested, not used by this bundle",
+                "doctrine/common": "Transitive dependency of sylius/sylius, no replacement suggested, not used by this bundle",
+                "php-http/message-factory": "Transitive dependency of sylius/sylius, replaced by psr/http-factory upstream, not used by this bundle"
+            }
         }
     },
     "minimum-stability": "stable",
