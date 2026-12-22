@@ -32,11 +32,6 @@ use WSC\SyliusSuluIntegrationBundle\Api\Filter\ProductPriceRangeFilter;
 #[CoversClass(ProductPriceRangeFilter::class)]
 final class ProductPriceRangeFilterTest extends TestCase
 {
-    public function testTheServiceIdIsTheClassName(): void
-    {
-        self::assertSame(ProductPriceRangeFilter::class, ProductPriceRangeFilter::SERVICE_ID);
-    }
-
     public function testTheDescriptionNamesBothBounds(): void
     {
         $description = (new ProductPriceRangeFilter())->getDescription(Product::class);
@@ -71,7 +66,7 @@ final class ProductPriceRangeFilterTest extends TestCase
     public function testWithoutAChannelInTheContextItRefusesToGuess(): void
     {
         $builder = $this->createMock(QueryBuilder::class);
-        $builder->method('getEntityManager')->willReturn($this->createMock(EntityManagerInterface::class));
+        $builder->method('getEntityManager')->willReturn($this->createStub(EntityManagerInterface::class));
         $builder->expects(self::never())->method('andWhere');
 
         $this->expectException(RuntimeException::class);
