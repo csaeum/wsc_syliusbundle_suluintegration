@@ -6,7 +6,7 @@ Die Shop-API von Sylius adressiert einen Warenkorb über seinen Token, die Store
 Sitzung und Order-ID. Ein per API erzeugter Warenkorb ist deshalb im Checkout unsichtbar
 (Befund aus #9 im Sulu-Bundle). Dieses Bundle schliesst die Lücke.
 
-## Übergabe (geplant, #5–#7)
+## Übergabe (umgesetzt, #5–#7)
 
 1. Sulu ruft serverseitig einen signierten Endpunkt auf (HMAC mit gemeinsamem Geheimnis,
    Umgebungsvariable).
