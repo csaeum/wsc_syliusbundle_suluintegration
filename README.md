@@ -23,6 +23,29 @@ angelegter Warenkorb ist im Checkout deshalb unsichtbar. Dieses Bundle übergibt
 
 Geheimnis, Konfiguration, Routen und Migration: `docs/setup.md`. Das gemeinsame Geheimnis steht nie im Repository.
 
+## Preisfilter für die Produktliste (#12)
+
+Die Produktliste der Shop-API (`GET /api/v2/shop/products`) lässt sich nach einem Preisbereich filtern. Gegenstück:
+`wsc_sulubundle_syliusheadless` #3 (Kategorieseite „von … bis …“).
+
+```
+GET /api/v2/shop/products?price[gte]=2000&price[lte]=5000
+```
+
+- **Einheit:** ganze Zahlen in der kleinsten Einheit des Channels (Cent), dieselbe Einheit wie `price` in der Antwort. Beide Grenzen
+  sind **inklusive** und einzeln oder gemeinsam nutzbar.
+- **Bezugsgröße:** der Preis der ersten aktivierten Variante (kleinste `position`) im Channel der Anfrage. Das ist dieselbe Variante,
+  die `order[price]` und die Standardvariante (`defaultVariantData`) verwenden, damit Filter, Sortierung und Anzeige zusammenpassen.
+  Der Preis enthält Katalog-Aktionen; Steuern werden nicht umgerechnet (siehe Preisbasis unten).
+- **Fehler statt Schweigen:** ungültige Werte (negativ, keine ganze Zahl, unbekannter Operator wie `gt`, Untergrenze über Obergrenze)
+  antworten mit **400** und einer Meldung, sie werden nicht still übergangen.
+- **Trefferzahl und Seiten stimmen**, der Filter wirkt in der Datenbankabfrage. Er lässt sich mit `order[price]`, dem Taxon-Filter
+  und der Paginierung kombinieren.
+- **Erkennung:** `hydra:search` der Produktliste nennt `price[gte]` und `price[lte]`. Ein Frontend kann daran erkennen, ob der Filter
+  im Shop vorhanden ist.
+
+Es ist nichts einzurichten: Das Bundle hängt den Filter beim Start an die Operation. Geprüft mit Sylius 2.3.5 / API Platform 4.
+
 ## Preisbasis je Variante (#27)
 
 Datenquelle für die Produktseite der Sulu-Website (`wsc_sulubundle_syliusheadless`, #75): Die Shop-API nennt an der

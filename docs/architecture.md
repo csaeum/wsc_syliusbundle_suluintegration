@@ -125,6 +125,35 @@ zusammentreffen) genügt; den eigentlichen Schutz der Bestelltabelle liefert der
 Warenkörbe (`cart`) haben ihn nie; stornierte Bestellungen (`cancelled`) werden ausgeschlossen.
 
 
+## Preisfilter der Produktliste (#12)
+
+**Entscheidung: serverseitig in Sylius, nicht im Frontend.** Die Shop-API ignoriert `price[gt]=…` still und liefert alle Produkte. Ein Filter
+auf der Sulu-Seite müsste den ganzen Katalog laden und schneiden; bei kleinem Bestand sähe das richtig aus, bei großem liefe es mit falscher
+Trefferzahl und Seitenzahl. Deshalb ein eigener API-Platform-Filter (`ProductPriceRangeFilter`), der in der Abfrage wirkt.
+
+**Entscheidung: Bezug ist die erste aktivierte Variante.** `order[price]` von Sylius sortiert nach dem Preis der aktivierten Variante mit der
+kleinsten `position`; dieselbe Variante liefert `defaultVariantData` und damit den Preis der Kachel. Der Filter nimmt dieselbe, sonst
+widersprächen sich Filter, Sortierung und Anzeige. Verglichen wird `channel_pricing.price` im Channel der Anfrage (Cent, inklusive
+Katalog-Aktionen); es gibt keine Steuerumrechnung.
+
+**Entscheidung: Unterabfrage ohne Join (`EXISTS`).** Die Bedingung steht in einer korrelierten Unterabfrage über Variante und Preiszeile, nicht
+in Joins der Hauptabfrage. Der erste Entwurf verband die Preistabelle per Join in der Unterabfrage; zusammen mit `order[price]` oder dem
+Taxon-Filter brach der Doctrine-Paginator mit einem SQL-Fehler ab („Unknown column … price“, 500), weil sich Aliasse mit denen der
+Hauptabfrage kreuzten. Ohne Join in der Unterabfrage bleibt die Kombination stabil, es entstehen keine doppelten Zeilen, und der Filter kollidiert
+nicht mit `ProductPriceOrderFilter` (der in der Hauptabfrage selbst joint).
+
+**Entscheidung: Anmeldung der Operation über einen Dekorator.** Sylius legt die Filter von `sylius_api_shop_product_get_collection` in einer
+eigenen Ressourcendatei fest. Statt sie zu überschreiben und bei jedem Sylius-Update nachzuführen, ergänzt
+`ProductPriceRangeMetadataFactory` (Dekorator von `api_platform.metadata.resource.metadata_collection_factory`, Priorität 150, nach dem Aufbau der
+Filterlisten) die Filter-ID an dieser einen Operation. Der Filter erscheint damit in `hydra:search`. Ein Test prüft, dass der Dekorator genau diese Operation
+trifft; benennt ein Sylius-Update sie um, fällt das dort auf. Ohne API Platform im Shop wird der Dekorator wegen `decoration_on_invalid: ignore`
+übersprungen.
+
+**Fehlerbild:** `PriceRange::fromQuery()` wirft `ApiPlatform\Metadata\Exception\InvalidArgumentException`, Sylius bildet sie auf 400 ab.
+
+**Live geprüft** (Testshop, Channel `FASHION_WEB`, 88 Produkte): `price[gte]=5000` 43, `price[lte]=5000` 45, beide 3000 bis 5000 12 Treffer, jeweils
+gleich der SQL-Gegenprobe über die erste aktivierte Variante; Grenzen inklusive; mit `order[price]`, Kategorie und Paginierung kombiniert.
+
 ## Preisbasis je Variante (#27)
 
 **Entscheidung: ein eigener signierter Endpunkt, weil die Shop-API die Steuer nicht nennt.** An der Variante stehen

@@ -126,3 +126,16 @@ services:
             - '@logger'
             - 300
         tags: [controller.service_arguments]
+
+    # Preisfilter der Produktliste (#12): der Filter selbst und der Dekorator, der ihn an die Operation hängt.
+    WSC\SyliusSuluIntegrationBundle\Api\Filter\ProductPriceRangeFilter:
+        arguments:
+            - '@doctrine'
+        tags: [api_platform.filter]
+
+    WSC\SyliusSuluIntegrationBundle\Api\ProductPriceRangeMetadataFactory:
+        decorates: api_platform.metadata.resource.metadata_collection_factory
+        decoration_priority: 150
+        decoration_on_invalid: ignore
+        arguments:
+            - '@.inner'
