@@ -8,13 +8,12 @@ updated: 2026-12-22
 
 ## Aktueller Stand — 2026-12-22
 
-**Aktives Issue:** #7 — Dokumentation für 1.0.0 (Versionen, README, CHANGELOG, STATUS erledigt im Branch `docs/release-1-0-vorbereitung`)
-**Nächster Schritt:** PR mergen. Danach in #5 die offenen Prüfungen live durchspielen (abgelaufener und manipulierter
-Schlüssel, zwei Channels), in #7 die Einrichtung einmal mit einem frischen Projekt nur nach der Doku gegenprüfen.
-**Blocker / Offene Fragen:** Zwei Channels mit unterschiedlichen Lieferländern hängen an Sulu #1 (zweiter Channel fehlt im Testshop).
-**Stolperfallen:** Ein Tag-Push nutzt die Workflow-Datei des getaggten Commits. `v2026-12-1` liegt vor dem GitHub-Release-Job,
-deshalb wurde dessen Release von Hand gestartet; ob der automatische Start per Tag klappt, zeigt erst der nächste Tag.
-`return_url` muss die echte Sulu-Warenkorb-URL sein, sonst 404.
+**Aktives Issue:** #12 — Preisfilter für die Produktliste (Code, Tests und Doku fertig im Branch `feature/price-filter`, live geprüft)
+**Nächster Schritt:** PR mergen, Akzeptanzkriterien in #12 abhaken; danach Sulu-Bundle #3 (Kategorieseite) gegen den fertigen Filter.
+**Blocker / Offene Fragen:** #7 offen (Einrichtung mit frischem Projekt nur nach der Doku gegenprüfen).
+**Stolperfallen:** Ein Join in der Unterabfrage des Filters brach zusammen mit `order[price]` oder dem Taxon-Filter den Paginator
+(Alias-Kollision, 500) — Unterabfrage ohne Join lassen. Ein Tag-Push nutzt die Workflow-Datei des getaggten Commits; beim nächsten Tag prüfen,
+ob das GitHub-Release automatisch entsteht.
 
 ## Streng beachten (prüft kein Test)
 
