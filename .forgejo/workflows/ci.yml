@@ -1,5 +1,5 @@
 # ci.yml - WSC Sylius Sulu Integration Bundle - START
-# Stufe 1 (Forgejo-Runner): läuft bei jedem Push und bei Versions-Tags v*.
+# Stufe 1 (Forgejo-Runner): läuft bei jedem Push und bei Release-Tags vJJJJ-MM-X.
 # Ohne externe Actions: Checkout per git, Werkzeuge mit festen Versionen und
 # fest eingetragener SHA256-Prüfsumme. Hintergründe: CICD-Actions.md.
 name: CI
@@ -7,7 +7,7 @@ name: CI
 on:
   push:
     branches: ['**']
-    tags: ['v*']
+    tags: ['v[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9]*']
 
 jobs:
   # ----------------------------------------------------------------------------
