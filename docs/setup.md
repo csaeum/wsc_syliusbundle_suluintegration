@@ -1,17 +1,29 @@
 # Einrichtung
 
+## Getestete Versionen
+
+| Teil | Version |
+|---|---|
+| PHP | 8.4 |
+| Sylius (Shop mit diesem Bundle) | 2.3.5, Channel `FASHION_WEB` |
+| Sulu (Gegenstelle, `wsc_sulubundle_syliusheadless`) | 3.0.13 |
+
+`composer.json` verlangt `sylius/sylius: ^2.2`. Die Übergabe, der Rücksprung und die Zusatzdaten sind mit Sylius 2.3.5
+und Sulu 3.0.13 durchgespielt; ältere Messungen in `docs/architecture.md` stammen zum Teil von Sylius 2.2.9.
+
 ## Testumgebung
 
-DDEV-Projekt `sylius-shop` (https://sylius-shop.ddev.site), Sylius 2.2.9. Das Bundle liegt
-als Kopie unter `ddev/sylius-shop/packages/wsc_syliusbundle_suluintegration` (rsync, kein
-Symlink); der Quellcode wird nur unter `Forgejo/Sylius-Bundles/` bearbeitet.
+DDEV-Projekt `sylius-shop-23` (Sylius 2.3.5) für den Shop und `sulu-vorlage-shop` für die Sulu-Website, beide unter
+`~/Entwicklungsumgebung/ddev/`. Das Bundle ist im Shop als Composer-Path-Repository unter
+`packages/wsc_syliusbundle_suluintegration` eingebunden (`symlink: true`); der Quellcode wird nur unter
+`Forgejo/Sylius-Bundles/` bearbeitet. Das ältere Projekt `sylius-shop` (Sylius 2.2.9) wird nicht mehr benutzt.
 
 Die Qualitätswerkzeuge laufen im Bundle-Verzeichnis mit eigenem `vendor/`:
 siehe `CICD-Actions.md`.
 
 ## Einbindung in den Shop
 
-Später per Composer-Path-Repository in `sylius-shop` (Option `symlink: true`, sonst friert
+Per Composer-Path-Repository im Shop (Option `symlink: true`, sonst friert
 die Kopie in `vendor/` bis zum nächsten Commit ein). Das gemeinsame Geheimnis kommt als
 Umgebungsvariable in die DDEV-Konfiguration, nie ins Repository.
 

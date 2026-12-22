@@ -4,6 +4,25 @@ Gegenstück zu `Sulu-Bundles/wsc_sulubundle_syliusheadless`: stellt auf Sylius-S
 
 Lizenz: AGPL-3.0-or-later.
 
+Getestet mit PHP 8.4, Sylius 2.3.5 und Sulu 3.0.13 (`composer.json`: `sylius/sylius ^2.2`). Einrichtung: `docs/setup.md`,
+Aufbau und Entscheidungen: `docs/architecture.md`, Änderungen: `CHANGELOG.md`.
+
+## Übergabe des Warenkorbs und Rücksprung (#5–#8)
+
+Die Shop-API adressiert einen Warenkorb über seinen Token, die Storefront über Sitzung und Order-ID. Ein per API
+angelegter Warenkorb ist im Checkout deshalb unsichtbar. Dieses Bundle übergibt ihn:
+
+1. Sulu ruft **serverseitig und signiert** `POST /wsc/sulu/handover` auf und erhält eine Übergabe-URL mit einem
+   Einmal-Schlüssel (nur als Hash gespeichert, an Warenkorb und Channel gebunden, 5 Minuten gültig, einmal einlösbar).
+2. Sulu leitet den Browser auf `GET /wsc/sulu/handover/{key}`. Der Warenkorb kommt in die Storefront-Sitzung, der
+   Kunde landet im Checkout. Gutschein und Mengen bleiben erhalten.
+3. Ungültige, abgelaufene oder benutzte Schlüssel führen auf die konfigurierte Sulu-Warenkorbseite zurück.
+4. **Rücksprung:** Abbruch im Checkout führt zurück in den Sulu-Warenkorb, der Kauf auf die Sulu-Danke-Seite mit
+   `?wsc_order=<Bestellnummer>`. Die Ziele stehen in der Konfiguration (`return_url`, `thank_you_url`, je Channel
+   überschreibbar). Wer direkt im Shop kauft, bleibt in der Storefront.
+
+Geheimnis, Konfiguration, Routen und Migration: `docs/setup.md`. Das gemeinsame Geheimnis steht nie im Repository.
+
 ## Preisbasis je Variante (#27)
 
 Datenquelle für die Produktseite der Sulu-Website (`wsc_sulubundle_syliusheadless`, #75): Die Shop-API nennt an der

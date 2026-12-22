@@ -1,0 +1,19 @@
+# Changelog
+
+Format: ein Abschnitt je Release-Tag `vJJJJ-MM-X`. Die Historie der Issues vor dem Umzug auf die neue Forgejo-Instanz
+steht in `docs/changelog.md`.
+
+## v2026-12-1 (2026-12-22)
+
+Erster Release-Tag.
+
+- Übergabe des Warenkorbs an die Storefront: signierter Endpunkt `POST /wsc/sulu/handover`, Einlösen über
+  `GET /wsc/sulu/handover/{key}` (Einmal-Schlüssel, nur Hash gespeichert)
+- Rücksprung nach Sulu: Abbruch führt in den Sulu-Warenkorb, der Kauf auf die Sulu-Danke-Seite mit `wsc_order`
+- Signierte Zusatzdaten für die Sulu-Website: Preisbasis je Variante, anonymisierte letzte Bestellungen
+- Schalter „Variantenlisting“ am Taxon (Migration `sylius_taxon.variant_listing`)
+- CI auf dem Forgejo-Runner: Code-Stil mit AGPL-Header, PHPStan Level 8, PHPUnit, `composer audit`, Gitleaks, Trivy,
+  Semgrep; Release-Paket per `git archive`
+
+Das GitHub-Release wurde für diesen Tag von Hand gestartet, weil der Tag vor dem Release-Job im GitHub-Workflow
+gesetzt wurde. Ab dem nächsten Tag soll es automatisch entstehen.
