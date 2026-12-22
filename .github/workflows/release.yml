@@ -3,13 +3,29 @@ name: Release-Checks
 
 # Second check stage: runs on GitHub only for release tags (vYYYY-MM-X) to save
 # Actions minutes. Everyday CI runs on Forgejo (.forgejo/workflows/ci.yml).
+#
+# The push mirror transfers code and tags, not releases. The job `release` therefore builds the
+# package with git archive and creates the GitHub release (idempotent). It uses only the
+# preinstalled gh CLI for that, no external action.
 
 "on":
   push:
-    tags: ["v*"]
+    tags: ['v[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9]*']
+  # Manual run: creates the GitHub release for an existing tag
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (vYYYY-MM-X)'
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+env:
+  COMPOSER_ALLOW_SUPERUSER: "1"
+  COMPOSER_NO_INTERACTION: "1"
+  COMPOSER_MEMORY_LIMIT: "-1"
 
 jobs:
   codeql:
@@ -23,6 +39,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       # PHP is not supported by CodeQL and is covered by the Forgejo stage.
       - name: Initialize CodeQL
@@ -33,4 +51,92 @@ jobs:
 
       - name: Analyze
         uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370  # v4.39.1
+
+  verify:
+    runs-on: ubuntu-latest
+    container:
+      image: php:8.4-cli
+    steps:
+      - name: Install system packages
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates unzip zip libzip-dev
+      - name: Check out the tag (without an external action)
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          # GitHub does not export the token as an env var by itself (Forgejo does)
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$(pwd)"
+          git init -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          AUTH=$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')
+          git -c http.extraheader="Authorization: Basic ${AUTH}" fetch --depth 1 origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          git checkout -q "${TAG}"
+      - name: Install Composer
+        run: |
+          docker-php-ext-install zip
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+      - name: Validate composer.json
+        run: composer validate --strict
+      - name: Known vulnerabilities in dependencies (fresh advisory database)
+        # Library without composer.lock: resolve only, the platform is not needed for the audit
+        run: |
+          composer update --no-install --no-progress --ignore-platform-reqs
+          composer audit --locked
+      - name: Build the package and check its content
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          echo "${TAG}" | grep -E '^v[0-9]{4}-(0[1-9]|1[0-2])-[1-9][0-9]*$' \
+            || { echo "Tag ${TAG} does not match vYYYY-MM-X"; exit 1; }
+          BUNDLE_DIR="${GITHUB_REPOSITORY##*/}"
+          git archive --format=zip --prefix="${BUNDLE_DIR}/" -o "${BUNDLE_DIR}-${TAG}.zip" "${TAG}"
+          unzip -l "${BUNDLE_DIR}-${TAG}.zip"
+          # Only runtime files belong into the package (controlled by .gitattributes)
+          ENTRIES="$(unzip -Z1 "${BUNDLE_DIR}-${TAG}.zip" | sed "s#^${BUNDLE_DIR}/##" | grep -v '^$')"
+          UNEXPECTED="$(printf '%s\n' "${ENTRIES}" | grep -vE '^(composer\.json|LICENSE|README\.md|(src|config|migrations|templates|translations)/.*)$' || true)"
+          if [ -n "${UNEXPECTED}" ]; then
+            echo "Unexpected files in the package:"
+            printf '%s\n' "${UNEXPECTED}"
+            exit 1
+          fi
+          for REQUIRED in composer.json LICENSE README.md src/ config/; do
+            printf '%s\n' "${ENTRIES}" | grep -qx "${REQUIRED}" || { echo "Missing in the package: ${REQUIRED}"; exit 1; }
+          done
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Build the package and the release notes
+        run: |
+          ZIP="${GITHUB_REPOSITORY##*/}-${TAG}.zip"
+          git archive --format=zip --prefix="${GITHUB_REPOSITORY##*/}/" -o "${ZIP}" "${TAG}"
+          NOTES="Release ${TAG}"
+          if [ -f CHANGELOG.md ]; then
+            SECTION=$(awk -v t="${TAG}" '/^## /{p=index($0,t)>0} p' CHANGELOG.md)
+            [ -n "${SECTION}" ] && NOTES="${SECTION}"
+          fi
+          printf '%s\n' "${NOTES}" > "${RUNNER_TEMP}/notes.md"
+          echo "ZIP=${ZIP}" >> "${GITHUB_ENV}"
+
+      - name: Create or update the GitHub release and attach the package (idempotent)
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "${TAG}" --notes-file "${RUNNER_TEMP}/notes.md"
+            gh release upload "${TAG}" "${ZIP}" --clobber
+          else
+            gh release create "${TAG}" "${ZIP}" --title "${TAG}" --notes-file "${RUNNER_TEMP}/notes.md" --verify-tag
+          fi
 # release.yml - WSC Sylius Sulu Integration Bundle - END
