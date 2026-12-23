@@ -139,3 +139,30 @@ services:
         decoration_on_invalid: ignore
         arguments:
             - '@.inner'
+
+    # Meldung geänderter Produkte an die Sulu-Suche (#8). Aus, solange url und secret leer sind.
+    WSC\SyliusSuluIntegrationBundle\Search\ChangedProducts: ~
+
+    WSC\SyliusSuluIntegrationBundle\Search\ProductChangeListener:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Search\ChangedProducts'
+            - '@WSC\SyliusSuluIntegrationBundle\Search\SearchNotifier'
+        tags:
+            - { name: doctrine.event_listener, event: onFlush, lazy: true }
+
+    WSC\SyliusSuluIntegrationBundle\Search\SearchNotifier:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Search\ChangedProducts'
+            - '@http_client'
+            - '@wsc_sylius_sulu_integration.clock'
+            - '%wsc_sylius_sulu_integration.search_webhook.url%'
+            - '%wsc_sylius_sulu_integration.search_webhook.secret%'
+            - '%wsc_sylius_sulu_integration.search_webhook.timeout%'
+            - '@logger'
+        tags:
+            - { name: monolog.logger, channel: wsc_sulu_integration }
+
+    WSC\SyliusSuluIntegrationBundle\Search\SearchNotifierSubscriber:
+        arguments:
+            - '@WSC\SyliusSuluIntegrationBundle\Search\SearchNotifier'
+        tags: [kernel.event_subscriber]

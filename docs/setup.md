@@ -85,3 +85,25 @@ Bundle um:
 `thank_you_url` ist optional; fehlt sie, wird die Storefront-Danke-Seite nicht umgeleitet. In der
 URL steht nur die Bestellnummer, keine Namen, Adressen oder Mailadressen. Kunden ohne Übergabe
 (direkt im Shop gekauft) sehen weiter die normale Storefront.
+
+## Meldung an die Sulu-Suche (#8)
+
+Das Sulu-Projekt richtet die Gegenstelle ein (`wsc_sulubundle_syliusheadless`, `docs/setup.md`, „Laufende Aktualisierung“):
+Route `/_wsc/search/products` und das Geheimnis `WSC_SEARCH_WEBHOOK_SECRET`. Dieses Geheimnis ist ein **eigenes**, nicht
+das Übergabe-Geheimnis. Im Shop:
+
+```yaml
+# config/packages/wsc_sylius_sulu_integration.yaml (im Shop)
+wsc_sylius_sulu_integration:
+    search_webhook:
+        url: '%env(default::WSC_SEARCH_WEBHOOK_URL)%'
+        secret: '%env(default::WSC_SEARCH_WEBHOOK_SECRET)%'
+```
+
+Beide Werte als Umgebungsvariablen (in DDEV `.ddev/.env.web`, auf dem Server die Umgebung des Dienstes). Fehlen beide, ist die
+Meldung aus; ist nur eines gesetzt oder das Geheimnis kürzer als 32 Zeichen, steht einmal eine Warnung im Protokoll und es
+wird nichts gesendet. Ein Messenger-Worker braucht dieselbe Umgebung, weil auch Änderungen aus der Warteschlange gemeldet werden.
+
+Antworten der Gegenstelle: `200` gesendet; `502` wird einmal wiederholt; `401` (falsches Geheimnis oder Uhr), `404` (dort nicht
+eingerichtet) und `400` sind Einrichtungsfehler und stehen als Warnung im Protokoll. Der Rumpf enthält nur Produktcodes.
+Das Sulu-Projekt sollte trotzdem nachts einen Neuaufbau planen (siehe dessen Doku), falls eine Meldung verloren geht.

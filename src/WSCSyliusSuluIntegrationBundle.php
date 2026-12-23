@@ -104,6 +104,26 @@ class WSCSyliusSuluIntegrationBundle extends AbstractBundle
                         ->end()
                     ->end()
                 ->end()
+                ->arrayNode('search_webhook')
+                    ->info('Reports changed products to the Sulu search (#8). Off while url and secret are empty. Set both via environment variables, never in the repository.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->scalarNode('url')
+                            ->info('Absolute URL of POST /_wsc/search/products on the Sulu website. Checked when sending, so an environment variable works.')
+                            ->defaultNull()
+                        ->end()
+                        ->scalarNode('secret')
+                            ->info('Shared secret with the Sulu search webhook (WSC_SEARCH_WEBHOOK_SECRET there), at least 32 characters. Not the handover secret.')
+                            ->defaultNull()
+                        ->end()
+                        ->integerNode('timeout')
+                            ->info('Seconds to wait for the Sulu website. The receiver fetches each product from the shop API, so allow a few seconds.')
+                            ->defaultValue(10)
+                            ->min(1)
+                            ->max(60)
+                        ->end()
+                    ->end()
+                ->end()
                 ->integerNode('signature_tolerance')
                     ->info('Accepted clock difference of a signed call in seconds.')
                     ->defaultValue(60)
@@ -159,6 +179,10 @@ class WSCSyliusSuluIntegrationBundle extends AbstractBundle
 
         foreach (['enabled', 'mode', 'count', 'hours', 'cache_ttl'] as $key) {
             $container->parameters()->set('wsc_sylius_sulu_integration.recent_orders.' . $key, $config['recent_orders'][$key]);
+        }
+
+        foreach (['url', 'secret', 'timeout'] as $key) {
+            $container->parameters()->set('wsc_sylius_sulu_integration.search_webhook.' . $key, $config['search_webhook'][$key]);
         }
 
         $container->import(\dirname(__DIR__) . '/config/services.yaml');

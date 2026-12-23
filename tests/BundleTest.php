@@ -40,10 +40,11 @@ final class BundleTest extends TestCase
         self::assertNotNull($extension);
 
         $container->registerExtension($extension);
-        $container->loadFromExtension($extension->getAlias(), ['shared_secret' => str_repeat('s', 40), 'return_url' => 'https://example.test/warenkorb']);
+        $container->loadFromExtension($extension->getAlias(), ['shared_secret' => str_repeat('s', 40), 'return_url' => 'https://example.test/warenkorb', 'search_webhook' => ['url' => 'https://sulu.example.test/_wsc/search/products', 'secret' => str_repeat('k', 40)]]);
         $container->getCompilerPassConfig()->setRemovingPasses([]);
         $container->compile();
 
         self::assertSame('wsc_sylius_sulu_integration', $extension->getAlias());
+        self::assertSame(10, $container->getParameter('wsc_sylius_sulu_integration.search_webhook.timeout'));
     }
 }

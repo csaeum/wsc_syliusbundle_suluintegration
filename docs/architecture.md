@@ -171,3 +171,25 @@ keine Standardzone oder gibt es keinen Satz, sind `rate` und `includedInPrice` `
 
 **Entscheidung: das Produkt steht im Pfad.** Die Signatur (`RequestSigner`) deckt Methode, Pfad und Body ab, nicht die
 Query. Ein Produktcode in der Query wäre unsigniert und ließe sich unterschieben.
+
+## Meldung geänderter Produkte an die Sulu-Suche (#8)
+
+Die Suche der Sulu-Website liegt in einem eigenen OpenSearch-Index (Sulu-Bundle). Damit sie nicht bis zum nächsten Neuaufbau
+veraltet, meldet dieses Bundle Änderungen an `POST /_wsc/search/products` (Vertrag und Signatur siehe Sulu-Bundle).
+
+**Entscheidung: Doctrine-`onFlush` statt Sylius-Ereignissen.** Die Ereignisse `sylius.product.post_*` feuern nur beim
+Speichern über die Administration. Preise, Importe und Befehle gingen dann verloren. `onFlush` sieht jede Speicherung und,
+nur dort noch greifbar, jede Löschung (Code vor dem Löschen merken). Erfasst werden Produkt, Übersetzung, Variante,
+Kategoriezuordnung, Attributwert und Bild; ein gelöschter Teil meldet sein Produkt als geändert.
+
+**Entscheidung: nach der Antwort senden, gebündelt.** `ChangedProducts` sammelt Codes ohne Doppelte; `SearchNotifierSubscriber`
+löst bei `kernel.terminate`, `console.terminate` und nach jeder Worker-Nachricht aus. Der Redakteur wartet nie auf die Suche,
+ein Vorgang ergibt eine Meldung (je 100 Codes ein Paket). Ein gelöschtes Produkt steht nur unter `removed`.
+
+**Entscheidung: Fehler nie werfen.** Die Verarbeitung auf der Gegenstelle holt jedes Produkt aus der Shop-API (rund 3 s im
+Testbestand); darum 10 s Wartezeit. `502` und Netzfehler einmal wiederholen, danach Protokoll und der geplante Neuaufbau als
+Sicherheitsnetz. Geheimnis, Signatur und Adresse stehen nicht im Protokoll, im Rumpf nur Produktcodes.
+
+**Gemessen (DDEV, 2026-12-23):** Name eines Produkts ändern → in der Sulu-Suche nach wenigen Sekunden gefunden, zurückändern →
+verschwindet; falsche Signatur → `401`; Gegenstelle nicht erreichbar → Warnung im Protokoll, Speichern gelingt.
+
