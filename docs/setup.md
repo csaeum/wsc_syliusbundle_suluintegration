@@ -72,6 +72,36 @@ wsc_sylius_sulu_integration:
 `return_url` ist Pflicht und muss eine absolute http(s)-Adresse sein. Sie ist die einzige
 Rücksprungadresse; aus der Anfrage wird nie eine übernommen.
 
+## Webserver: Pfade, die auf `~` enden (#13)
+
+Sylius erzeugt Warenkorb-Token aus den Zeichen `A-Za-z0-9`, `-`, `_` und `~`. Ein Token auf `~` ergibt die
+Adresse `/api/v2/shop/orders/<token>` mit einer Tilde am Ende. Viele Webserver-Vorlagen sperren solche Pfade als
+Editor-Sicherungsdateien, so auch der nginx von DDEV (`.ddev/nginx_full/nginx-site.conf`):
+
+```nginx
+location ~* (?:\.(?:bak|conf|dist|fla|in[ci]|log|psd|sh|sql|sw[op])|~)$ {
+    deny all;
+}
+```
+
+Folge (gemessen mit Sylius 2.3.5): Das Abrufen eines solchen Warenkorbs antwortet mit einer nginx-Seite `403`, **ohne dass
+Sylius die Anfrage sieht**. Das Schreiben (`POST …/items`) klappt, weil der Pfad nicht auf `~` endet; der Kunde legt
+Artikel ab und sieht sie nicht. Rund jeder 30. Warenkorb ist betroffen. Auch ein nicht vorhandener Token antwortet so mit `403`.
+Auf einem nginx ohne diese Regel (Demo-Stack) antwortet derselbe Warenkorb mit `200`.
+
+Abhilfe im Webserver **des Shops**: die Sperre für die Shop-API ausnehmen, vor der Sperrregel:
+
+```nginx
+location ~ ^/api/v2/shop/orders/ {
+    try_files $uri /index.php$is_args$args;
+}
+```
+
+(Bei PHP-FPM wie in der übrigen Konfiguration des Shops weiterreichen; die Regel muss vor der Sperrregel stehen.) In DDEV
+gehört sie in eine eigene Datei unter `.ddev/nginx_full/` (Datei ohne `#ddev-generated`-Zeile). Ohne diese Ausnahme schützt
+das Sulu-Bundle den Kunden: Es ersetzt beim Anlegen einen Warenkorb mit `~`-Token sofort durch einen neuen und behandelt
+eine `403` beim Abruf als verlorenen Warenkorb.
+
 ## Rückkehr nach Sulu (#8)
 
 Nach einer Übergabe merkt sich die Sitzung den Channel. Solange diese Markierung gilt, leitet das
