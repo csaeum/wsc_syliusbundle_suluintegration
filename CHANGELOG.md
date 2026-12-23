@@ -3,7 +3,7 @@
 Format: ein Abschnitt je Release-Tag `vJJJJ-MM-X`. Die Historie der Issues vor dem Umzug auf die neue Forgejo-Instanz
 steht in `docs/changelog.md`.
 
-## Unveröffentlicht
+## v2026-12-2 (2026-12-22)
 
 - Preisfilter für die Produktliste der Shop-API: `price[gte]` und `price[lte]` in Cent, serverseitig auf den Preis der ersten
   aktivierten Variante im Channel (#12). Ungültige Werte antworten mit 400, der Filter steht in `hydra:search`.
