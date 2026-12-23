@@ -3,6 +3,10 @@
 Format: ein Abschnitt je Release-Tag `vJJJJ-MM-X`. Die Historie der Issues vor dem Umzug auf die neue Forgejo-Instanz
 steht in `docs/changelog.md`.
 
+## Unveröffentlicht
+
+- Produktänderungen werden an die Sulu-Suche gemeldet (`search_webhook`, aus ohne Konfiguration): gebündelt, nach der Antwort, Fehler nur im Protokoll (#8)
+
 ## v2026-12-2 (2026-12-22)
 
 - Preisfilter für die Produktliste der Shop-API: `price[gte]` und `price[lte]` in Cent, serverseitig auf den Preis der ersten

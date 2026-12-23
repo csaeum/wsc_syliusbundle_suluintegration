@@ -23,6 +23,26 @@ angelegter Warenkorb ist im Checkout deshalb unsichtbar. Dieses Bundle übergibt
 
 Geheimnis, Konfiguration, Routen und Migration: `docs/setup.md`. Das gemeinsame Geheimnis steht nie im Repository.
 
+## Produktänderungen an die Sulu-Suche melden (#8)
+
+Ändert sich im Shop ein Produkt, meldet das Bundle den Produktcode an die Suche der Sulu-Website, ohne dass ein
+Neuaufbau des Index darauf wartet. Eingerichtet wird es mit Adresse und Geheimnis (beide aus der Umgebung, nie im Repository):
+
+```yaml
+# config/packages/wsc_sylius_sulu_integration.yaml (im Shop)
+wsc_sylius_sulu_integration:
+    search_webhook:
+        url: '%env(default::WSC_SEARCH_WEBHOOK_URL)%'        # https://<sulu>/_wsc/search/products
+        secret: '%env(default::WSC_SEARCH_WEBHOOK_SECRET)%'  # mindestens 32 Zeichen, wie im Sulu-Projekt
+        timeout: 10                                          # Sekunden
+```
+
+Ohne Adresse und Geheimnis ist die Meldung aus. Gemeldet werden Produkt, Übersetzung, Variante, Kategoriezuordnung, Attribute
+und Bilder (angelegt, geändert, gelöscht); mehrere Änderungen eines Vorgangs ergeben **eine** Meldung, gesendet **nach** der
+Antwort bzw. nach dem Befehl oder der Nachricht. Fehler stehen im Protokollkanal `wsc_sulu_integration` und blockieren die
+Administration nie. Ein Neuaufbau des Index (`wsc:sylius:search:reindex` im Sulu-Projekt) bleibt das Sicherheitsnetz. Einzelheiten:
+`docs/setup.md` und `docs/architecture.md`.
+
 ## Preisfilter für die Produktliste (#12)
 
 Die Produktliste der Shop-API (`GET /api/v2/shop/products`) lässt sich nach einem Preisbereich filtern. Gegenstück:
