@@ -5,7 +5,8 @@
 | Teil | Version |
 |---|---|
 | PHP | 8.4 |
-| Sylius (Shop mit diesem Bundle) | 2.3.5, Channel `FASHION_WEB` |
+| Sylius (Shop mit diesem Bundle) | 2.3.5 und, in einem frisch aufgesetzten Projekt, 2.3.6 (jeweils Channel `FASHION_WEB`) |
+| `doctrine/doctrine-bundle` | 2.19.4 (Testshop) und 3.4.2 (frisches `sylius-standard`) |
 | Sulu (Gegenstelle, `wsc_sulubundle_syliusheadless`) | 3.0.13 |
 
 `composer.json` verlangt `sylius/sylius: ^2.2`. Die Übergabe, der Rücksprung und die Zusatzdaten sind mit Sylius 2.3.5
@@ -26,6 +27,52 @@ siehe `CICD-Actions.md`.
 Per Composer-Path-Repository im Shop (Option `symlink: true`, sonst friert
 die Kopie in `vendor/` bis zum nächsten Commit ein). Das gemeinsame Geheimnis kommt als
 Umgebungsvariable in die DDEV-Konfiguration, nie ins Repository.
+
+## Einrichtung in einem frischen Shop (Schritt für Schritt, #7)
+
+Durchgespielt am 2026-12-23 in einem neuen DDEV-Projekt mit `sylius/sylius-standard` (Sylius 2.3.6). Die Reihenfolge zählt:
+
+```bash
+mkdir -p ~/Entwicklungsumgebung/ddev/sylius-shop && cd ~/Entwicklungsumgebung/ddev/sylius-shop
+ddev config --project-type=symfony --php-version=8.4 --database=mariadb:11.8 --docroot=public --project-name=sylius-shop
+ddev start
+ddev composer create-project sylius/sylius-standard
+ddev exec bin/console sylius:install -n
+ddev exec bin/console sylius:fixtures:load default -n        # nur für Beispieldaten
+ddev mysql -e "update sylius_channel set hostname='sylius-shop.ddev.site' where code='FASHION_WEB';"
+```
+
+1. **Gemeinsames Geheimnis** in `.ddev/.env.web` (`WSC_SULU_SHARED_SECRET=…`, mindestens 32 Zeichen, nie ins Repository).
+2. **Konfiguration und Routen anlegen** (Abschnitte „Gemeinsames Geheimnis“ und „Routen“ unten). Das gehört **vor** das `composer require`: Das
+   Bundle trägt sich selbst in `config/bundles.php` ein, und ohne Geheimnis bricht das Composer-Skript `cache:clear` mit
+   „The child config shared_secret … must be configured“ ab. Das Paket ist dann trotzdem installiert; mit der Konfiguration läuft der Befehl danach durch.
+3. **Bundle einbinden** (bis zur Veröffentlichung als Path-Repository, Quellcode unter `packages/`):
+   ```bash
+   ddev composer config repositories.wsc-sulu-integration '{"type":"path","url":"packages/wsc_syliusbundle_suluintegration","options":{"symlink":true}}'
+   ddev composer require wsc/sylius-sulu-integration-bundle:@dev
+   ```
+4. **Migrationen** (nach Bestätigung): `ddev exec bin/console doctrine:migrations:migrate` legt `wsc_sulu_handover_key` und die Spalte
+   `sylius_taxon.variant_listing` an.
+5. **Prüfen:** `ddev exec bin/console debug:router | grep wsc` zeigt vier Routen; `POST /wsc/sulu/handover` ohne Signatur antwortet `401`.
+
+### Stolperfallen
+
+- **Docroot.** `ddev config` im leeren Ordner schreibt `docroot: ""`. Das Projekt liefert dann auf jede Adresse 403 oder 404, auch
+  für die Shop-API. Darum `--docroot=public` angeben (nachträglich: `ddev config --docroot=public && ddev restart`).
+- **Shop-API nur in `dev`.** `config/packages/sylius_api.yaml` aktiviert `sylius_api` nur unter `when@dev`. Im `prod`-Kernel antwortet
+  `/api/v2/shop` mit 404. Für den Betrieb dort `sylius_api: { enabled: true }` ohne `when@dev` setzen.
+- **Channel folgt dem Hostnamen.** Jede Adresse, unter der die Shop-API erreicht wird, muss `sylius_channel.hostname` eines Channels sein
+  (die Fixtures setzen `localhost`). Sonst antworten `/taxons` und alle Warenkorb-Aufrufe mit 500.
+- **`return_url` und `thank_you_url` ohne `%env()`.** Beide werden beim Aufbau des Containers auf „absolute http(s)-Adresse“ geprüft; ein
+  Platzhalter besteht das nicht. Feste Adressen eintragen (je Umgebung eine Konfigurationsdatei, z. B. `config/packages/prod/…`). Das ist Absicht:
+  Eine unsichere Rücksprungadresse soll gar nicht erst starten.
+- **`doctrine-bundle` 3.** Ein frisches Sylius bringt `doctrine/doctrine-bundle` 3.x; das Bundle erlaubt `^2.13 || ^3.0`
+  (früher nur 2.x, dann schlug `composer require` mit einem Versionskonflikt fehl).
+- **`doctrine:schema:validate` meldet immer einen Fehler**, weil `wsc_sulu_handover_key` bewusst nur per DBAL-Migration existiert
+  (kein Mapping), und `variant_listing` nur zur Entität gehört, wenn `VariantListingTaxonTrait` eingebunden ist. Niemals
+  `doctrine:schema:update --force` ausführen: Es würde die Tabelle löschen.
+- **Hinter einem Proxy** (Traefik, nginx): `SYMFONY_TRUSTED_PROXIES` setzen, sonst baut Sylius `http`-Adressen; Pfade, die auf `~` enden,
+  siehe unten (#13); ein Messenger-Worker braucht dieselbe Umgebung wie der Webserver (Geheimnis, `search_webhook`).
 
 ## Gemeinsames Geheimnis
 

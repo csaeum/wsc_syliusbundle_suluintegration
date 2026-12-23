@@ -8,8 +8,8 @@ updated: 2026-12-23
 
 ## Aktueller Stand — 2026-12-23
 
-**Aktives Issue:** #8 — Produktänderungen an die Sulu-Suche melden (Code, Tests, Doku fertig im Branch `feature/search-notifier`, im DDEV live geprüft)
-**Nächster Schritt:** PR mergen, #8 schließen; danach #7 (Einrichtung mit frischem Projekt gegenprüfen).
+**Aktives Issue:** #7 — Einrichtung für 1.0.0 (Doku und `doctrine-bundle` 3 im Branch `fix/doctrine-bundle-3`, im frischen Projekt `sylius-neu` gegengeprüft)
+**Nächster Schritt:** PR mergen, #7 und Roadmap #1 abhaken; Tag nur auf Zuruf.
 **Blocker / Offene Fragen:** keine. Tag erst auf Zuruf.
 **Stolperfallen:** Die Gegenstelle braucht je Meldung rund 3 s (holt jedes Produkt aus der Shop-API), darum 10 s Timeout. Das Geheimnis `WSC_SEARCH_WEBHOOK_SECRET`
 ist ein eigenes, nicht das Übergabe-Geheimnis. Ein Messenger-Worker braucht dieselbe Umgebung.

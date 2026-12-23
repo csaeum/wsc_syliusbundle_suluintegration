@@ -5,6 +5,8 @@ steht in `docs/changelog.md`.
 
 ## Unveröffentlicht
 
+- `doctrine/doctrine-bundle` ^3.0 zugelassen: Ein frisches `sylius/sylius-standard` bringt Version 3, `composer require` scheiterte vorher am Versionskonflikt (#7)
+- Doku: Einrichtung in einem frischen Shop Schritt für Schritt, Stolperfallen (Docroot, Shop-API nur in `dev`, Channel-Hostname, feste Rücksprungadressen, `schema:validate`) (#7)
 - Produktänderungen werden an die Sulu-Suche gemeldet (`search_webhook`, aus ohne Konfiguration): gebündelt, nach der Antwort, Fehler nur im Protokoll (#8)
 
 ## v2026-12-2 (2026-12-22)
