@@ -33,7 +33,7 @@
         "symfony/event-dispatcher": "^7.0",
         "symfony/framework-bundle": "^7.0",
         "symfony/http-client-contracts": "^3.5",
-        "symfony/http-foundation": "^7.0",
+        "symfony/http-foundation": "^8.2",
         "symfony/http-kernel": "^7.0",
         "symfony/routing": "^7.0"
     },
